@@ -1141,37 +1141,47 @@ function countUp(el,from,to,ms,fmtFn){
 
 /* ================= SOUND (synthesised, no audio files) ================= */
 const sfx=(()=>{
-  let ctx=null,out=null,noise=null;
+  /* Soft machine-style tones: rounded sine "bells" through a low-pass filter, no noise bursts or square waves. */
+  let ctx=null,out=null;
   const on=()=>$('optSound').checked;
   function boot(){ // must first run inside a tap/click/key press, or phones keep the audio locked
     if(!on())return null;
     try{
       if(!ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;ctx=new AC();
-        out=ctx.createGain();out.gain.value=.5;out.connect(ctx.destination);
-        const n=ctx.sampleRate*.05|0;noise=ctx.createBuffer(1,n,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)}
+        out=ctx.createGain();out.gain.value=.16;
+        const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=4200;lp.Q.value=.3;
+        out.connect(lp);lp.connect(ctx.destination)}
       if(ctx.state!=='running')ctx.resume();
     }catch(e){return null}
     return ctx;
   }
-  function tone(f,at,dur,type,vol){const c=boot();if(!c)return;const t=c.currentTime+at,o=c.createOscillator(),g=c.createGain();
-    o.type=type||'square';o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol||.12,t+.006);g.gain.exponentialRampToValueAtTime(.0008,t+dur);
-    o.connect(g);g.connect(out);o.start(t);o.stop(t+dur+.02)}
-  function flick(at){const c=boot();if(!c)return;const t=c.currentTime+at,b=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();
-    b.buffer=noise;f.type='bandpass';f.frequency.value=2400;f.Q.value=.7;g.gain.value=.5;b.connect(f);f.connect(g);g.connect(out);b.start(t)}
-  const N={C5:523.25,E5:659.25,G5:783.99,C6:1046.5,E6:1318.5,G6:1568,C7:2093};
+  /* one partial with a soft attack and a smooth fade */
+  function part(c,f,t,dur,vol,f2){const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.setValueAtTime(f,t);
+    if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+dur);
+    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    o.connect(g);g.connect(out);o.start(t);o.stop(t+dur+.03)}
+  /* bell: fundamental plus two quieter, faster-fading overtones */
+  function bell(f,at,dur,vol){const c=boot();if(!c)return;const t=c.currentTime+at;vol=vol||.5;
+    part(c,f,t,dur,vol);part(c,f*2,t,dur*.6,vol*.22);part(c,f*3,t,dur*.35,vol*.08)}
+  /* card: a short, low, falling "bloop" */
+  function card(at){const c=boot();if(!c)return;part(c,560,c.currentTime+at,.07,.4,360)}
+  const semi=n=>Math.pow(2,n/12);
   return{
     unlock:boot,
-    tap(){tone(880,0,.04,'square',.05)},
-    hold(v){tone(v?988:660,0,.06,'square',.09)},
-    bet(){tone(1319,0,.05,'square',.08);tone(1760,.045,.07,'square',.08)},
-    cards(n,sp){if(!n)return;if(!sp){flick(0);return}for(let i=0;i<n;i++)flick(i*sp/1000)},
-    /* x = total win as a multiple of the total bet: the bigger the hand, the longer the tune */
+    tap(){bell(880,0,.09,.2)},
+    hold(v){bell(v?784:587,0,.16,.4)},
+    bet(n){bell(523.25*semi(2*((n||3)-1)),0,.14,.4)}, /* each coin steps the pitch up */
+    cards(n,sp){if(!n)return;if(!sp){card(0);return}for(let i=0;i<n;i++)card(i*sp/1000)},
+    /* x = total win as a multiple of the total bet. A rolling two-note chime, like credits counting up,
+       that runs longer and climbs higher for bigger hands, then a closing chord. */
     win(x){
-      const seq=x>=250?['C5','E5','G5','C6','E6','G6','C7','G6','C7','G6','C7']:x>=20?['C5','E5','G5','C6','E6','G6','C7']:x>=5?['C5','E5','G5','C6','E6']:x>1?['C5','E5','G5','C6']:['E5','G5'];
-      const step=x>=20?.085:.095;seq.forEach((k,i)=>tone(N[k],i*step,i===seq.length-1?.35:.11,'square',.1));
-      if(x>=5)seq.forEach((k,i)=>tone(N[k]/2,i*step,.11,'triangle',.1));
+      const secs=Math.min(3.2,.45+Math.sqrt(x)*.28),rate=.075,n=Math.max(4,Math.round(secs/rate));
+      const climb=x>=20?12:x>=5?7:0;
+      for(let i=0;i<n;i++){const up=climb*Math.floor(i/(n/3))/2;bell(1046.5*semi((i%2?7:0)+up),i*rate,.13,.3)}
+      const t=n*rate+.02,top=semi(climb);
+      [1046.5,1318.5,1568].forEach(f=>bell(f*top,t,x>=20?1.1:.7,.3));
     },
-    warn(){tone(220,0,.12,'sawtooth',.08);tone(185,.11,.18,'sawtooth',.08)}
+    warn(){bell(233,0,.22,.45);bell(196,.16,.3,.45)}
   };
 })();
 ['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>sfx.unlock(),{capture:true,passive:true}));
@@ -1297,7 +1307,7 @@ function tryDraw(){
 $('warnChange').onclick=()=>closeSheet('warn');
 $('warnBest').onclick=()=>{const b=st.analysis[0].hold;for(let i=0;i<5;i++)st.held[i]=!!(b>>i&1);$('warn').classList.remove('on');renderCards();renderMulti();draw()};
 $('warnAnyway').onclick=()=>{$('warn').classList.remove('on');draw()};
-$('betOne').onclick=()=>{if(st.busy)return;sfx.bet();st.bet=st.bet%maxBetOf(st.game)+1;LS.set('bet',st.bet);renderPT();renderMeters();prewarm()};
+$('betOne').onclick=()=>{if(st.busy)return;st.bet=st.bet%maxBetOf(st.game)+1;sfx.bet(st.bet);LS.set('bet',st.bet);renderPT();renderMeters();prewarm()};
 $('betMax').onclick=()=>{if(st.busy)return;st.bet=maxBetOf(st.game);LS.set('bet',st.bet);renderPT();renderMeters();deal()};
 $('hintBtn').onclick=openHint;
 $('nPlay').onchange=e=>{if(st.phase==='dealt'){e.target.value=String(st.nplay);return}st.nplay=+e.target.value;LS.set('nplay',st.nplay);st.extra=[];$('msum').textContent='';renderMulti();renderMeters();renderSide()};
