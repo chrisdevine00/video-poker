@@ -478,7 +478,7 @@ button,a,select,label,summary,input,.cwrap{touch-action:manipulation;-webkit-tap
       <div id="hintLine"></div>
       <details id="hintMore"><summary>Show all holds and outcome odds</summary><div id="hintBody"></div></details>
     </div>
-    <p class="note infox"><span class="kbhint">Keys: <kbd>1</kbd>–<kbd>5</kbd> hold/unhold · <kbd>Space</kbd> or <kbd>Enter</kbd> deal/draw · <kbd>H</kbd> best play. </span>Tap a card to hold it<span class="swhint">, or swipe across several to hold them in one stroke</span>. Best play is exact: it checks every possible draw for all 32 holds, using the current pay table and bet size.</p>
+    <p class="note infox"><span class="kbhint">Keys: <kbd>1</kbd>–<kbd>5</kbd> hold/unhold · <kbd>Space</kbd> or <kbd>Enter</kbd> deal/draw · <kbd>H</kbd> best play. </span>Tap a card to hold it<span class="swhint">, or swipe across several to flip each one (held cards are released)</span>. Best play is exact: it checks every possible draw for all 32 holds, using the current pay table and bet size.</p>
   </section>
 
 <!-- EDITOR -->
@@ -1157,23 +1157,24 @@ function renderMeters(){
 }
 function setBanner(t,small){const b=$('banner');b.textContent=t;b.className='banner'+(small?' small':'')}
 function toggleHold(i){if(st.phase!=='dealt'||st.busy)return;st.held[i]=!st.held[i];renderCards();renderMulti()}
-/* touch: swipe sideways across the cards to hold (or release) every card the finger passes; a tap still toggles one card.
-   The first card touched decides the direction: starting on an unheld card holds, starting on a held card releases. */
+/* touch: swipe sideways across the cards to flip every card the finger passes: unheld cards become held and
+   held cards are released. Each card flips once per swipe, however long the finger lingers; a tap still toggles one card. */
 (function(){
   const box=$('cards');let g=null,eatUntil=0;
   const cardAt=x=>{const s=box.querySelectorAll('.slot');for(let i=0;i<s.length;i++){const r=s[i].getBoundingClientRect();if(x>=r.left-4&&x<=r.right+4)return i}return -1};
-  const paint=(i,v)=>{if(i<0||!!st.held[i]===v)return;st.held[i]=v;renderCards();renderMulti()};
+  const flip=i=>{if(i<0||g.done.has(i))return;g.done.add(i);st.held[i]=!st.held[i];renderCards();renderMulti()};
   box.addEventListener('pointerdown',e=>{
     g=null;eatUntil=0; /* a new touch is never part of the previous swipe */
     if(e.pointerType==='mouse'||!e.isPrimary||st.phase!=='dealt'||st.busy)return;
-    const i=cardAt(e.clientX);if(i>=0)g={id:e.pointerId,x:e.clientX,y:e.clientY,last:e.clientX,to:!st.held[i],on:false}});
+    if(cardAt(e.clientX)>=0)g={id:e.pointerId,x:e.clientX,y:e.clientY,last:e.clientX,done:new Set(),on:false}});
   document.addEventListener('pointermove',e=>{
     if(!g||e.pointerId!==g.id)return;
     if(st.phase!=='dealt'||st.busy){g=null;return}
-    if(!g.on){const dx=Math.abs(e.clientX-g.x),dy=Math.abs(e.clientY-g.y);if(dx<12||dx<dy)return;g.on=true;paint(cardAt(g.x),g.to)}
+    if(!g.on){const dx=Math.abs(e.clientX-g.x),dy=Math.abs(e.clientY-g.y);if(dx<12||dx<dy)return;g.on=true;flip(cardAt(g.x))}
     /* cover every card between the last sample and this one, so a fast swipe cannot skip a card */
-    const a=Math.min(g.last,e.clientX),b=Math.max(g.last,e.clientX);g.last=e.clientX;
-    box.querySelectorAll('.slot').forEach((s,i)=>{const r=s.getBoundingClientRect(),c=(r.left+r.right)/2;if((c>=a&&c<=b)||i===cardAt(e.clientX))paint(i,g.to)});
+    const a=Math.min(g.last,e.clientX),b=Math.max(g.last,e.clientX),here=cardAt(e.clientX);g.last=e.clientX;
+    const mids=[...box.querySelectorAll('.slot')].map(s=>{const r=s.getBoundingClientRect();return(r.left+r.right)/2});
+    mids.forEach((c,i)=>{if((c>=a&&c<=b)||i===here)flip(i)});
   });
   const end=e=>{if(!g||e.pointerId!==g.id)return;if(g.on)eatUntil=Date.now()+400;g=null};
   document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end);
