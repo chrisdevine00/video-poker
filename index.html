@@ -391,13 +391,47 @@ button,a,select,label,summary,input,.cwrap{touch-action:manipulation;-webkit-tap
   .cards{grid-template-columns:repeat(5,minmax(0,92px))}
   .controls{position:sticky;bottom:0;z-index:4;background:linear-gradient(#0e1874f2,#070c45f2);padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
 }
+
+/* ---------- phone: fold-away menu, accordion pay table, even button rows, fold-away details ---------- */
+.navtog,.infotog{display:none}
+@media (max-width:640px){
+  /* menu button sits opposite the title; the tabs fold away */
+  h1{margin-right:auto}
+  .navtog{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 12px;border-radius:4px;border:2px solid var(--yellow);background:var(--navy);color:var(--yellow);
+    font-weight:700;font-size:14px;text-transform:uppercase;letter-spacing:.3px;text-shadow:var(--outline);box-shadow:0 3px 0 #000a}
+  body.nav-hidden .tabs{display:none}
+  body.nav-hidden header{margin-bottom:8px}
+
+  /* pay table header: game name + caret, joined to the table when open */
+  .pt-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;border-width:3px;min-height:44px;font-size:16px;text-transform:uppercase;letter-spacing:.3px}
+  .ptt-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ptt-car{flex:none;font-size:18px}
+  .pt-toggle[aria-expanded="true"]{margin-bottom:0;border-bottom-left-radius:0;border-bottom-right-radius:0;background:#16229a}
+  .mtop{gap:0}
+  .mtop .pt{border-top:0}
+  .mtop .side{border-top:0;border-radius:0 0 4px 4px}
+  .mtop .side .t,.mtop .side .s{display:none} /* the name is already in the header */
+  .mtop .side{justify-content:space-between}
+
+  /* two tidy rows: four equal small buttons, then the bigger bet/deal row */
+  .controls{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:6px}
+  .controls .spacer{display:none}
+  .controls .bt{grid-column:span 5;flex:none;min-width:0;min-height:0;height:42px;padding:0 2px;font-size:clamp(11px,3.5vw,14px);line-height:1;overflow:hidden}
+  .controls #betOne,.controls #betMax{grid-column:span 6;height:54px;font-size:clamp(13px,4vw,16px)}
+  .controls .bt.deal{grid-column:span 8;height:54px;font-size:20px}
+
+  /* details under the deal row fold away */
+  .infotog{display:block;width:100%;min-height:36px;margin-top:4px;padding:6px;background:none;border:0;color:var(--yellow2);font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.4px;text-shadow:var(--outline)}
+  body.info-hidden .infox{display:none}
+}
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <h1>VIDEO POKER</h1>
-    <nav class="tabs" role="tablist" aria-label="Sections">
+    <button class="navtog" id="navToggle" aria-expanded="true" aria-controls="tabs">Menu</button>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Sections">
       <button class="tab on" role="tab" aria-selected="true" aria-controls="v-play" data-v="play">Play</button>
       <button class="tab" role="tab" aria-selected="false" aria-controls="v-edit" data-v="edit">Pay Tables</button>
       <button class="tab" role="tab" aria-selected="false" aria-controls="v-analyze" data-v="analyze">Analyzer</button>
@@ -409,7 +443,7 @@ button,a,select,label,summary,input,.cwrap{touch-action:manipulation;-webkit-tap
   <!-- PLAY -->
   <section class="view on" id="v-play" role="tabpanel" aria-label="Play">
     <div class="machine">
-      <button class="pt-toggle" id="ptToggle" aria-expanded="true" aria-controls="ptWrap">PAY TABLE ▾</button>
+      <button class="pt-toggle" id="ptToggle" aria-expanded="true" aria-controls="ptWrap"><span class="ptt-name" id="ptName">PAY TABLE</span><span class="ptt-car" aria-hidden="true">▾</span></button>
       <div class="mtop" id="ptWrap">
         <table class="pt" id="pt" aria-label="Pay table"></table>
         <div class="side" id="sidePanel" aria-hidden="true"></div>
@@ -425,7 +459,7 @@ button,a,select,label,summary,input,.cwrap{touch-action:manipulation;-webkit-tap
         <div class="mcred"><button class="credbtn" id="credBtn" title="Switch between dollars and credits"><span class="bignum cr">CREDIT <span id="credVal">$1,000.00</span></span></button></div>
       </div>
       <div class="controls" id="controls">
-        <button class="bt sm" id="menuBtn" aria-haspopup="dialog">Game Menu</button>
+        <button class="bt sm" id="menuBtn" aria-haspopup="dialog">More Games</button>
         <button class="bt sm" id="hintBtn">Best Play</button>
         <button class="bt sm" id="speedBtn" aria-label="Animation speed">Speed ▶&#xFE0E;</button>
         <button class="bt sm" id="settingsBtn" aria-haspopup="dialog">⚙&#xFE0E; Settings</button>
@@ -434,16 +468,17 @@ button,a,select,label,summary,input,.cwrap{touch-action:manipulation;-webkit-tap
         <button class="bt" id="betMax">Bet Max</button>
         <button class="bt deal" id="dealBtn">Deal</button>
       </div>
-      <div class="status"><span id="stLeft"></span><span id="stMid">GAME OVER</span><span id="stRight">WIN 0</span></div>
+      <button class="infotog" id="infoToggle" aria-expanded="true">Hide details</button>
+      <div class="status infox"><span id="stLeft"></span><span id="stMid">GAME OVER</span><span id="stRight">WIN 0</span></div>
     </div>
-    <div class="ret"><span id="retInfo"></span><span id="rulesInfo"></span></div>
-    <div class="ret"><span id="retCalcOut"></span><button class="btn ghost sm" id="retCalc">Calculate exact return for this pay table</button></div>
+    <div class="ret infox"><span id="retInfo"></span><span id="rulesInfo"></span></div>
+    <div class="ret infox"><span id="retCalcOut"></span><button class="btn ghost sm" id="retCalc">Calculate exact return for this pay table</button></div>
 
     <div class="panel" id="hintPanel" style="display:none" aria-live="polite">
       <div id="hintLine"></div>
       <details id="hintMore"><summary>Show all holds and outcome odds</summary><div id="hintBody"></div></details>
     </div>
-    <p class="note"><span class="kbhint">Keys: <kbd>1</kbd>–<kbd>5</kbd> hold/unhold · <kbd>Space</kbd> or <kbd>Enter</kbd> deal/draw · <kbd>H</kbd> best play. </span>Tap a card to hold it<span class="swhint">, or swipe across several to hold them in one stroke</span>. Best play is exact: it checks every possible draw for all 32 holds, using the current pay table and bet size.</p>
+    <p class="note infox"><span class="kbhint">Keys: <kbd>1</kbd>–<kbd>5</kbd> hold/unhold · <kbd>Space</kbd> or <kbd>Enter</kbd> deal/draw · <kbd>H</kbd> best play. </span>Tap a card to hold it<span class="swhint">, or swipe across several to hold them in one stroke</span>. Best play is exact: it checks every possible draw for all 32 holds, using the current pay table and bet size.</p>
   </section>
 
 <!-- EDITOR -->
@@ -582,7 +617,7 @@ button,a,select,label,summary,input,.cwrap{touch-action:manipulation;-webkit-tap
 </div>
 
 <div class="sheet" id="gameMenu" role="dialog" aria-modal="true" aria-labelledby="gmTitle"><div class="sheet-box">
-  <div class="sheet-head"><h2 id="gmTitle">GAME MENU</h2><button class="bt sm" data-close>Close</button></div>
+  <div class="sheet-head"><h2 id="gmTitle">MORE GAMES</h2><button class="bt sm" data-close>Close</button></div>
   <div id="gameList" class="gamelist"></div>
 </div></div>
 
@@ -1055,10 +1090,22 @@ function splitName(n){ // "Jacks or Better 9/6" -> ["Jacks or Better","9/6"]; "D
 }
 function renderSide(){
   const g=st.game,[t,sub]=splitName(g.name);
+  if($('ptName'))$('ptName').textContent=g.name;
   $('sidePanel').innerHTML=`<div class="t">${t}</div>${sub?`<div class="s">${sub}</div>`:''}<div class="r">${g.custom?'Custom pay table':g.modified?'Edited pay table':g.ret?g.ret+' with perfect play':''}</div><div class="v">${playName(st.nplay)}${maxBetOf(g)!==5?` · ${maxBetOf(g)}-coin max`:''}</div>`;
 }
 function setStatus(mid){$('stMid').textContent=mid;$('stLeft').textContent=`${st.game.name} · ${playName(st.nplay)}`;$('stRight').textContent=`WIN ${st.lastWin}`}
-$('ptToggle').onclick=()=>{const c=$('ptWrap').classList.toggle('collapsed');$('ptToggle').setAttribute('aria-expanded',String(!c));$('ptToggle').textContent=c?'PAY TABLE ▸':'PAY TABLE ▾'};
+/* phone: the pay table header carries the game name and opens/closes the table like an accordion */
+function syncPT(){const c=$('ptWrap').classList.contains('collapsed'),b=$('ptToggle');b.setAttribute('aria-expanded',String(!c));
+  $('ptName').textContent=st.game.name;b.querySelector('.ptt-car').textContent=c?'▸':'▾';b.setAttribute('aria-label',`${st.game.name} — ${c?'show':'hide'} pay table`)}
+$('ptToggle').onclick=()=>{$('ptWrap').classList.toggle('collapsed');syncPT()};
+/* phone: show/hide the section tabs, and the details under the deal row; both remembered */
+function syncFold(){
+  const nav=document.body.classList.contains('nav-hidden'),info=document.body.classList.contains('info-hidden');
+  $('navToggle').setAttribute('aria-expanded',String(!nav));$('navToggle').textContent=nav?'☰\uFE0E Menu':'✕\uFE0E Hide menu';
+  $('infoToggle').setAttribute('aria-expanded',String(!info));$('infoToggle').textContent=info?'Show details ▾':'Hide details ▴'}
+$('navToggle').onclick=()=>{LS.set('navHidden',document.body.classList.toggle('nav-hidden'));syncFold()};
+$('infoToggle').onclick=()=>{LS.set('infoHidden',document.body.classList.toggle('info-hidden'));syncFold()};
+document.body.classList.toggle('nav-hidden',LS.get('navHidden',true));document.body.classList.toggle('info-hidden',LS.get('infoHidden',true));syncFold();
 
 /* ================= TABLE RENDERING ================= */
 const speed=()=>+$('speed').value;
@@ -1661,7 +1708,8 @@ function renderAll(){
 }
 retButton($('retCalc'),$('retCalcOut'),()=>st.bet);
 retButton($('edRet'),$('edRetOut'),()=>maxBetOf(st.game));
-if(window.innerWidth<640){$('ptWrap').classList.add('collapsed');$('ptToggle').setAttribute('aria-expanded','false');$('ptToggle').textContent='PAY TABLE ▸'}
+if(window.innerWidth<640)$('ptWrap').classList.add('collapsed');
+syncPT();
 fillDenoms();fillGameSel();syncSpeed();renderAll();renderPicker();syncSimForm();setStatus('GAME OVER');prewarm();
 </script>
 <script>
