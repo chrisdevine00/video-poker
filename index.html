@@ -425,7 +425,7 @@ button,a,select,label,summary,input,.cwrap{touch-action:manipulation;-webkit-tap
       <div class="controls" id="controls">
         <button class="bt sm" id="menuBtn" aria-haspopup="dialog">Game Menu</button>
         <button class="bt sm" id="hintBtn">Best Play</button>
-        <button class="bt sm" id="speedBtn" aria-label="Animation speed">Speed ▶&#xFE0E;▶&#xFE0E;</button>
+        <button class="bt sm" id="speedBtn" aria-label="Animation speed">Speed ▶&#xFE0E;</button>
         <button class="bt sm" id="settingsBtn" aria-haspopup="dialog">⚙&#xFE0E; Settings</button>
         <span class="spacer"></span>
         <button class="bt" id="betOne">Bet One</button>
@@ -590,7 +590,7 @@ button,a,select,label,summary,input,.cwrap{touch-action:manipulation;-webkit-tap
     <div class="setcard"><h3>Game</h3>
       <label>Version <select id="nPlay" aria-label="Number of hands"><option value="1">Single hand</option><option value="3">Triple Play</option><option value="5">Five Play</option><option value="10">Ten Play</option><option value="50">Fifty Play</option><option value="100">Hundred Play</option></select></label>
       <label>Coin value <select id="denom" aria-label="Coin value"></select></label>
-      <label>Speed <select id="speed" aria-label="Animation speed"><option value="0">Instant</option><option value="45">Fast</option><option value="90">Normal</option><option value="170">Slow</option></select></label>
+      <label>Speed <select id="speed" aria-label="Animation speed"><option value="90">Normal</option><option value="45">Fast</option><option value="0">Instant</option></select></label>
     </div>
     <div class="setcard"><h3>Strategy help</h3>
       <label class="chk"><input type="checkbox" id="optTrainer" checked> Trainer — flag non-optimal plays</label>
@@ -599,6 +599,9 @@ button,a,select,label,summary,input,.cwrap{touch-action:manipulation;-webkit-tap
     </div>
     <div class="setcard"><h3>Display</h3>
       <label class="chk"><input type="checkbox" id="opt4c"> Four-color deck</label>
+    </div>
+    <div class="setcard"><h3>Sound</h3>
+      <label class="chk"><input type="checkbox" id="optSound" checked> Sound effects</label>
     </div>
     <div class="setcard"><h3>Credits</h3>
       <div class="row"><button class="btn sm" id="addCred">+1000 credits</button><button class="btn ghost sm" id="resetCred">Reset to 1000</button></div>
@@ -1064,7 +1067,7 @@ function renderCards(anim){ // anim: list of card positions to animate, in revea
   const g=st.game,best=(st.phase==='dealt'&&st.analysis&&($('optBest').checked||st.hintOpen))?st.analysis[0].hold:-1,sp=speed();
   let h='';
   for(let i=0;i<5;i++){
-    const c=st.hand.length?st.hand[i]:null,held=st.held[i]&&st.phase==='dealt';
+    const c=st.hand.length?st.hand[i]:null,held=!!st.held[i]&&st.hand.length>0; /* stays marked after the draw, until the next deal */
     const k=anim&&sp?anim.indexOf(i):-1;
     const cls=[held?'isheld':'',best>=0&&(best>>i&1)?'best':'',k>=0?'anim':''].join(' ');
     const style=k>=0?`--dl:${k*sp}ms;--du:${Math.max(120,sp*2)}ms`:'';
@@ -1107,13 +1110,13 @@ function renderMeters(){
   $('hintBtn').disabled=st.phase!=='dealt';
 }
 function setBanner(t,small){const b=$('banner');b.textContent=t;b.className='banner'+(small?' small':'')}
-function toggleHold(i){if(st.phase!=='dealt'||st.busy)return;st.held[i]=!st.held[i];renderCards();renderMulti()}
+function toggleHold(i){if(st.phase!=='dealt'||st.busy)return;st.held[i]=!st.held[i];sfx.hold(st.held[i]);renderCards();renderMulti()}
 /* touch: swipe sideways across the cards to hold (or release) every card the finger passes; a tap still toggles one card.
    The first card touched decides the direction: starting on an unheld card holds, starting on a held card releases. */
 (function(){
   const box=$('cards');let g=null,eatUntil=0;
   const cardAt=x=>{const s=box.querySelectorAll('.slot');for(let i=0;i<s.length;i++){const r=s[i].getBoundingClientRect();if(x>=r.left-4&&x<=r.right+4)return i}return -1};
-  const paint=(i,v)=>{if(i<0||!!st.held[i]===v)return;st.held[i]=v;renderCards();renderMulti()};
+  const paint=(i,v)=>{if(i<0||!!st.held[i]===v)return;st.held[i]=v;sfx.hold(v);renderCards();renderMulti()};
   box.addEventListener('pointerdown',e=>{
     g=null;eatUntil=0; /* a new touch is never part of the previous swipe */
     if(e.pointerType==='mouse'||!e.isPrimary||st.phase!=='dealt'||st.busy)return;
@@ -1136,12 +1139,49 @@ function countUp(el,from,to,ms,fmtFn){
   const t0=performance.now();const tick=t=>{const p=Math.min(1,(t-t0)/ms);el.textContent=fmtFn(Math.round(from+(to-from)*p));if(p<1)requestAnimationFrame(tick)};requestAnimationFrame(tick);
 }
 
+/* ================= SOUND (synthesised, no audio files) ================= */
+const sfx=(()=>{
+  let ctx=null,out=null,noise=null;
+  const on=()=>$('optSound').checked;
+  function boot(){ // must first run inside a tap/click/key press, or phones keep the audio locked
+    if(!on())return null;
+    try{
+      if(!ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;ctx=new AC();
+        out=ctx.createGain();out.gain.value=.5;out.connect(ctx.destination);
+        const n=ctx.sampleRate*.05|0;noise=ctx.createBuffer(1,n,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)}
+      if(ctx.state!=='running')ctx.resume();
+    }catch(e){return null}
+    return ctx;
+  }
+  function tone(f,at,dur,type,vol){const c=boot();if(!c)return;const t=c.currentTime+at,o=c.createOscillator(),g=c.createGain();
+    o.type=type||'square';o.frequency.setValueAtTime(f,t);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol||.12,t+.006);g.gain.exponentialRampToValueAtTime(.0008,t+dur);
+    o.connect(g);g.connect(out);o.start(t);o.stop(t+dur+.02)}
+  function flick(at){const c=boot();if(!c)return;const t=c.currentTime+at,b=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();
+    b.buffer=noise;f.type='bandpass';f.frequency.value=2400;f.Q.value=.7;g.gain.value=.5;b.connect(f);f.connect(g);g.connect(out);b.start(t)}
+  const N={C5:523.25,E5:659.25,G5:783.99,C6:1046.5,E6:1318.5,G6:1568,C7:2093};
+  return{
+    unlock:boot,
+    tap(){tone(880,0,.04,'square',.05)},
+    hold(v){tone(v?988:660,0,.06,'square',.09)},
+    bet(){tone(1319,0,.05,'square',.08);tone(1760,.045,.07,'square',.08)},
+    cards(n,sp){if(!n)return;if(!sp){flick(0);return}for(let i=0;i<n;i++)flick(i*sp/1000)},
+    /* x = total win as a multiple of the total bet: the bigger the hand, the longer the tune */
+    win(x){
+      const seq=x>=250?['C5','E5','G5','C6','E6','G6','C7','G6','C7','G6','C7']:x>=20?['C5','E5','G5','C6','E6','G6','C7']:x>=5?['C5','E5','G5','C6','E6']:x>1?['C5','E5','G5','C6']:['E5','G5'];
+      const step=x>=20?.085:.095;seq.forEach((k,i)=>tone(N[k],i*step,i===seq.length-1?.35:.11,'square',.1));
+      if(x>=5)seq.forEach((k,i)=>tone(N[k]/2,i*step,.11,'triangle',.1));
+    },
+    warn(){tone(220,0,.12,'sawtooth',.08);tone(185,.11,.18,'sawtooth',.08)}
+  };
+})();
+['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>sfx.unlock(),{capture:true,passive:true}));
+
 /* ================= DEAL / DRAW ================= */
 function ensureAnalysis(){if(!st.analysis&&st.phase==='dealt')st.analysis=bestPlays(st.hand,st.game,st.bet);return st.analysis}
 function deal(){
   if(st.busy)return;
   const tb=st.bet*st.nplay;
-  if(st.credits<tb){showModal('Not enough credits. Use “+1000 credits” to reload.');return}
+  if(st.credits<tb){sfx.warn();showModal('Not enough credits. Use “+1000 credits” to reload.');return}
   st.credits-=tb;LS.set('credits',st.credits);
   st.deck=shuffle(deckFor(st.game));st.hand=st.deck.slice(0,5);st.held=[false,false,false,false,false];st.extra=[];
   st.phase='dealt';st.analysis=null;st.lastWin=0;$('msum').textContent='';hideTrainer();
@@ -1149,7 +1189,7 @@ function deal(){
   const g=st.game,code=classify(st.hand,g,st.bet),r=rowFor(g,code),pays=r&&payFor(r,st.bet,maxBetOf(g))>0;
   st.winCodes=new Set(pays?[code]:[]);
   const sp=speed();
-  setBanner('',true);renderPT();renderCards([0,1,2,3,4]);renderMulti();renderMeters();setStatus('HOLD CARDS, THEN DRAW');
+  setBanner('',true);renderPT();renderCards([0,1,2,3,4]);renderMulti();renderMeters();setStatus('HOLD CARDS, THEN DRAW');sfx.cards(5,sp);
   lockFor(sp?4*sp+Math.max(120,sp*2):0,()=>setBanner(pays?r.name.toUpperCase():'',true));
   if($('optBest').checked||$('optAuto').checked||$('optTrainer').checked){
     setTimeout(()=>{if(st.phase!=='dealt')return;ensureAnalysis();
@@ -1182,11 +1222,11 @@ function draw(){
   const stepX=st.nplay>10?Math.max(4,sp/10):sp/2,tExtra=sp&&st.nplay>1?(st.nplay-1)*stepX+200:0;
   const tEnd=tMain+tExtra;
   st.winCodes=new Set();renderPT();
-  renderCards(replaced);renderMulti(sp?tMain:undefined);
+  renderCards(replaced);renderMulti(sp?tMain:undefined);sfx.cards(replaced.length,sp);
   $('winM').textContent='0';$('credVal').textContent=credTxt(startCred);
   renderMetersPartial(startCred);setBanner('',true);
   lockFor(tEnd,()=>{
-    st.winCodes=codes;renderPT();renderMeters();
+    st.winCodes=codes;renderPT();renderMeters();if(total>0)sfx.win(total/tb);
     const cu=sp?Math.min(900,6*sp+200):0;
     const c=st.coin;countUp($('winM'),0,total,cu,v=>v);countUp($('credVal'),startCred,st.credits,cu,credTxt);
     setStatus('GAME OVER');
@@ -1257,7 +1297,7 @@ function tryDraw(){
 $('warnChange').onclick=()=>closeSheet('warn');
 $('warnBest').onclick=()=>{const b=st.analysis[0].hold;for(let i=0;i<5;i++)st.held[i]=!!(b>>i&1);$('warn').classList.remove('on');renderCards();renderMulti();draw()};
 $('warnAnyway').onclick=()=>{$('warn').classList.remove('on');draw()};
-$('betOne').onclick=()=>{if(st.busy)return;st.bet=st.bet%maxBetOf(st.game)+1;LS.set('bet',st.bet);renderPT();renderMeters();prewarm()};
+$('betOne').onclick=()=>{if(st.busy)return;sfx.bet();st.bet=st.bet%maxBetOf(st.game)+1;LS.set('bet',st.bet);renderPT();renderMeters();prewarm()};
 $('betMax').onclick=()=>{if(st.busy)return;st.bet=maxBetOf(st.game);LS.set('bet',st.bet);renderPT();renderMeters();deal()};
 $('hintBtn').onclick=openHint;
 $('nPlay').onchange=e=>{if(st.phase==='dealt'){e.target.value=String(st.nplay);return}st.nplay=+e.target.value;LS.set('nplay',st.nplay);st.extra=[];$('msum').textContent='';renderMulti();renderMeters();renderSide()};
@@ -1290,16 +1330,18 @@ let credMode=LS.get('credMode','$');
 function credTxt(v){return credMode==='$'?money(v*st.coin):Math.round(v).toLocaleString()}
 function syncCredBtn(){$('credBtn').setAttribute('aria-label',`Credit ${credMode==='$'?'in dollars':'in credits'}: ${credTxt(st.credits)}. Click to show ${credMode==='$'?'credits':'dollars'}.`)}
 $('credBtn').onclick=()=>{credMode=credMode==='$'?'c':'$';LS.set('credMode',credMode);$('credVal').textContent=credTxt(st.credits);syncCredBtn()};
-const SPEEDS=['0','45','90','170'],SPEED_LBL={'0':'Instant','45':'Fast','90':'Normal','170':'Slow'},SPEED_ARROWS={'0':'▶\uFE0E▶\uFE0E▶\uFE0E▶\uFE0E','45':'▶\uFE0E▶\uFE0E▶\uFE0E','90':'▶\uFE0E▶\uFE0E','170':'▶\uFE0E'};
+const SPEEDS=['0','45','90'],SPEED_LBL={'0':'Instant','45':'Fast','90':'Normal'},SPEED_ARROWS={'0':'▶\uFE0E▶\uFE0E▶\uFE0E','45':'▶\uFE0E▶\uFE0E','90':'▶\uFE0E'};
 function syncSpeed(){const v=$('speed').value;$('speedBtn').textContent='Speed '+SPEED_ARROWS[v];$('speedBtn').setAttribute('aria-label','Animation speed: '+SPEED_LBL[v]+' — click to change');$('speedBtn').title=SPEED_LBL[v]}
-$('speedBtn').onclick=()=>{const v=$('speed').value;$('speed').value=SPEEDS[(SPEEDS.indexOf(v)+3)%4];LS.set('speed',$('speed').value);syncSpeed()};
+$('speedBtn').onclick=()=>{const v=$('speed').value;$('speed').value=SPEEDS[(SPEEDS.indexOf(v)+2)%3];LS.set('speed',$('speed').value);syncSpeed();sfx.tap()};
 $('resetCred').onclick=()=>{if(st.phase==='dealt'||st.busy)return;st.credits=1000;LS.set('credits',1000);renderMeters()};
 $('simCoin').onchange=e=>setCoin(+e.target.value);
 $('speed').value=LS.get('speed',window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches?'0':'90');
+if(!SPEEDS.includes($('speed').value)){$('speed').value='90';LS.set('speed','90')} /* the old Slow setting is gone */
 $('speed').onchange=e=>{LS.set('speed',e.target.value);syncSpeed()};
-['optBest','optTrainer','optAuto','opt4c'].forEach(id=>{
+['optBest','optTrainer','optAuto','opt4c','optSound'].forEach(id=>{
   const el=$(id);el.checked=LS.get(id,el.checked);
   el.onchange=()=>{LS.set(id,el.checked);
+    if(id==='optSound'){if(el.checked)sfx.bet();return}
     if(id==='opt4c'){document.body.classList.toggle('four',el.checked);return}
     if(st.phase==='dealt'&&el.checked&&id!=='optTrainer'){setTimeout(()=>{ensureAnalysis();if(id==='optAuto'){const b=st.analysis[0].hold;for(let i=0;i<5;i++)st.held[i]=!!(b>>i&1)}renderCards();renderMulti()},10)}
     else renderCards()};
